@@ -57,12 +57,11 @@ Two images are published on the [Releases page]:
 - **`neurokairos-sender-*.img.xz`** — `irig_sender` + chrony as an NTP **client**. Use when an external NTP server (e.g., a commercial GPS-NTP appliance) provides time on your network. No GPS hardware on the Pi.
 - **`neurokairos-server-*.img.xz`** — `irig_sender` + chrony as a GPS-disciplined **stratum-1 NTP server** + gpsd + PPS overlay. Use when you have a GPS timing receiver wired to the Pi's UART and the PPS line on the pin required by your HAT: GPIO 18 by default for many Waveshare GNSS HATs, or GPIO 4 for Adafruit-style GPS HATs via the `--pps-pin 4` override.
 
-Flash with [Raspberry Pi Imager], then before unmounting the FAT `bootfs` partition drop two files on it:
+Flash with [Raspberry Pi Imager] and boot the Pi. SSH is already on, and the sender starts automatically.
 
-- empty file named `ssh` (enables SSH on first boot)
-- `userconf.txt` with one line `username:hashed-password` (Imager's "Edit custom OS settings" dialog writes this for you)
+Log in as **`neurokairos`** with password **`neurokairos`**; you'll be asked to set a new password. To use your own username and password from the start, see [Choosing your own username and password](image/README.md#choosing-your-own-username-and-password).
 
-Boot the Pi. The sender starts automatically. Per-variant first-boot checks and the local build process are documented in [`image/README.md`](image/README.md).
+Per-variant first-boot checks and the local build process are documented in [`image/README.md`](image/README.md).
 
 [Releases page]: https://github.com/SjulsonLab/neurokairos/releases
 [Raspberry Pi Imager]: https://www.raspberrypi.com/software/

@@ -11,13 +11,15 @@
 
 set -u
 MARKER=/var/lib/neurokairos/default-password
+# The login account, which may have been renamed from `neurokairos`.
+LOGIN_USER="$(getent passwd 1000 | cut -d: -f1)"
 
 if [ ! -f "$MARKER" ]; then
     echo "Password already set; nothing to do." >&2
     exit 0
 fi
 
-until passwd neurokairos; do
+until passwd "$LOGIN_USER"; do
     echo "Password not changed — it is required. Please try again." >&2
 done
 

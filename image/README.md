@@ -14,9 +14,47 @@ Both images contain `irig_sender` running as a systemd service from boot, with `
 1. Grab the latest `neurokairos-sender-*.img.xz` or `neurokairos-server-*.img.xz` from the [Releases page]. Decompress with `xz -d` or let Raspberry Pi Imager handle it.
 2. Flash to a microSD with [Raspberry Pi Imager] or `dd`. **Use a high-endurance / industrial (A2) card** (e.g. SanDisk High Endurance or Max Endurance) — a timing appliance writes logs continuously and cheap cards wear out and corrupt.
 3. Eject, insert into the Pi, power on. **No `ssh`/`userconf.txt` files are needed** — the image ships ready to use.
-4. First access: SSH (or console) as **`neurokairos`** / **`neurokairos`**; you'll be prompted to set a new password. Or just open **`http://neurokairos.local`** in a browser. The HDMI console shows the Pi's IP + MAC before login.
+4. First access: SSH (or console) as **`neurokairos`** / **`neurokairos`**; you'll be prompted to set a new password. (If you chose your own login in Imager or `userconf.txt`, use that instead.) Or just open **`http://neurokairos.local`** in a browser. The HDMI console shows the Pi's IP + MAC before login.
 
-> Do NOT use Raspberry Pi Imager's "Edit custom OS settings" to preset a different user — the appliance's first-run behavior (forced password change, `neurokairos.local`) assumes the built-in `neurokairos` user. (Imager's Wi-Fi field is also broken on trixie; use one of the three options below instead.)
+### Choosing your own username and password
+
+This is optional. Either way below **renames** the built-in account, so
+`neurokairos` / `neurokairos` stops working, and you won't be asked for another
+password at first login.
+
+- **Raspberry Pi Imager 1.x:** after choosing the image file, choose "Edit
+  settings" and set the username and password. The Pi restarts once by itself on
+  first boot while it applies them. For Wi-Fi, use one of the three options below;
+  Imager's Wi-Fi field has not been tested with this image.
+- **Raspberry Pi Imager 2.x, or `dd`:** Imager 2.x can't customize an image file
+  that you downloaded yourself, and skips those steps. Put a file named
+  **`userconf.txt`** on the **`bootfs`** partition instead, with one line:
+
+  ```
+  username:password-hash
+  ```
+
+  Make the hash with `openssl passwd -6`, which asks for the password. The Pi
+  deletes the file once it is applied. If it can't use the file, the login stays as
+  it was and `failed_userconf.txt` on the same partition says why.
+
+**Lost the password?** `userconf.txt` also works on a card that is already in use:
+power off, add the file, and boot again. Use your current username to keep it.
+
+### SSH says the host identification has changed
+
+If you flash a card again, or put a different Pi at the same address, SSH stops with
+`WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!`. This is expected: every flash
+gets its own new host keys, and your computer still remembers the old one. Remove
+the old entry **on your computer**, once for each name or address you use:
+
+```bash
+ssh-keygen -R neurokairos-sender.local
+ssh-keygen -R 192.168.1.50      # the Pi's IP address, if you connect by IP
+```
+
+Then connect again and accept the new key. If you did **not** just reflash or swap
+the Pi, find out why the key changed before you connect.
 
 ### Getting the sender onto your network (headless Wi-Fi)
 
@@ -56,13 +94,15 @@ The sender picks a network automatically, in this order — you only need **one*
     `neurokairos.local` and hosts the multi-Pi fleet dashboard; a lone sender
     claims `neurokairos.local` for itself.)
 - **SSH (on by default):** log in as **`neurokairos`** / password **`neurokairos`**
-  — you'll be **required to set a new password** on first login. Unique SSH host
+  — you'll be **required to set a new password** on first login — or with the login
+  you [chose yourself](#choosing-your-own-username-and-password). Unique SSH host
   keys are generated per device on first boot.
 - **HDMI/console:** before login, the screen shows the Pi's IP + MAC (or "no IP
   assigned yet"), so you can find it on the network without a scanner.
 - **Making a golden image:** `sudo nk_sanitize.sh` wipes machine-specific
   identity (host keys, machine-id, saved name/password) and powers off, so the SD
-  card can be re-imaged cleanly.
+  card can be re-imaged cleanly. The password goes back to `neurokairos`; a renamed
+  account keeps its name, and the script prints the login.
 - `systemctl status irig-sender` should report `active (running)`.
 - `chronyc tracking` should sync within ~30 s to the diverse public NTP sources.
 - `chronyd --version` should report **4.8** (built from source; not the distro 4.6).
@@ -152,6 +192,8 @@ install -m 644 raspberry_pi/scripts/nk_console_issue.sh "$app/"
 install -m 644 raspberry_pi/scripts/nk_sanitize.sh "$app/"
 install -m 644 raspberry_pi/scripts/nk_first_login.sh "$app/"
 install -m 644 raspberry_pi/scripts/nk_set_password.sh "$app/"
+install -m 644 raspberry_pi/scripts/nk_login_setup.py "$app/"
+install -m 644 raspberry_pi/systemd/nk-login-setup.service "$app/"
 install -m 644 raspberry_pi/systemd/nk-console-issue.service "$app/"
 install -m 644 raspberry_pi/systemd/nk-console-issue.timer "$app/"
 
@@ -186,6 +228,11 @@ fi
 # Don't export the vanilla Pi OS Lite image — only our variant stage exports
 rm -f /tmp/pi-gen/stage2/EXPORT_IMAGE
 
+# Leave out cloud-init and its seed files, so Raspberry Pi Imager applies a
+# username and password through firstrun.sh, which this image supports.
+# See docs/design/image-login-setup.md.
+touch /tmp/pi-gen/stage2/04-cloud-init/SKIP
+
 # Render pi-gen/config
 sed "s|@VARIANT_STAGE@|$STAGE|" image/config.template > /tmp/pi-gen/config
 
@@ -200,7 +247,7 @@ To build the other variant cleanly, run `sudo ./build-docker.sh -c clean` (or wi
 
 ## How the build is wired
 
-- `image/stage-neurokairos-common/` — always runs. Installs the natively-compiled `irig_sender` binary + systemd unit (`00-install-sender`), the shared packages incl. distro chrony + SSH-banner motd (`01-system-tweaks`), **chrony 4.8 built from source over the distro package** (`02-build-chrony`), the NTP calibrator logging daemon + unit (`03-install-calibrator`), the **status agent + `avahi-daemon`/`avahi-utils`/`libnss-mdns`** that reports timing status (self-page + `_neurokairos-status._tcp`) (`04-install-status-agent`), and the **appliance basics** — forced first-login password change, the HDMI console IP/MAC banner, and the `nk_sanitize.sh` golden-image tool (`05-appliance`). It also writes `/etc/default/chrony` (empty `DAEMON_OPTS`) so the source-built, seccomp-less chronyd starts.
+- `image/stage-neurokairos-common/` — always runs. Installs the natively-compiled `irig_sender` binary + systemd unit (`00-install-sender`), the shared packages incl. distro chrony + SSH-banner motd (`01-system-tweaks`), **chrony 4.8 built from source over the distro package** (`02-build-chrony`), the NTP calibrator logging daemon + unit (`03-install-calibrator`), the **status agent + `avahi-daemon`/`avahi-utils`/`libnss-mdns`** that reports timing status (self-page + `_neurokairos-status._tcp`) (`04-install-status-agent`), and the **appliance basics** — forced first-login password change, the login setup that applies `userconf.txt` and stops that prompt once a password is chosen (`nk_login_setup.py`), the HDMI console IP/MAC banner, and the `nk_sanitize.sh` golden-image tool (`05-appliance`). It also writes `/etc/default/chrony` (empty `DAEMON_OPTS`) so the source-built, seccomp-less chronyd starts.
 - `image/stage-neurokairos-client/` — exports `*-sender.img.xz`. Installs the NTP-client `chrony.conf` (with a `sourcedir`), sets hostname `neurokairos-sender`, installs the mDNS **discovery** daemon (`nk_discover_ntp.py` + timer) that finds LAN NeuroKairos servers and feeds them to chrony at runtime (`01-install-discovery`), and publishes the **`neurokairos.local`** alias for the single-sender case at lowest priority (`02-appliance`), and installs **headless Wi-Fi onboarding** — a boot oneshot that joins via `/boot/firmware/neurokairos-wifi.txt` or falls back to the `NeuroKairos-Setup` captive hotspot, setting the Wi-Fi regulatory country either way (`03-wifi-onboard`).
 - `image/stage-neurokairos-server/` — exports `*-server.img.xz`. Installs gpsd + pps-tools, the stratum-1 `chrony.conf`, patches `/boot/firmware/config.txt` for `pps-gpio` overlay + UART, removes the serial console from `cmdline.txt`, sets hostname `neurokairos-server`, **advertises** itself over mDNS (`_neurokairos-ntp._udp`) so sender Pis discover it, and hosts the **status dashboard** (`01-install-dashboard`: web UI on port 80 + the `neurokairos.local` mDNS alias).
 

@@ -19,6 +19,12 @@ if command -v nmcli >/dev/null 2>&1; then
   nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx "nk-setup" && ap_active=1
 fi
 
+# The login account may have been renamed from `neurokairos`, and is only asked
+# for a new password while the shipped one is in use.
+login="$(getent passwd 1000 | cut -d: -f1)"
+login_note=""
+[ -f /var/lib/neurokairos/default-password ] && login_note=" (you'll be asked to set a new password)"
+
 {
   echo ""
   echo "  NeuroKairos appliance  (\\l)"
@@ -35,6 +41,6 @@ fi
     echo "           Wi-Fi via neurokairos-wifi.txt / the NeuroKairos-Setup hotspot)"
     echo "  MAC: ${mac:-unknown}"
   fi
-  echo "  Login: user 'neurokairos' (you'll be asked to set a new password)"
+  echo "  Login: user '${login}'${login_note}"
   echo ""
 } > /etc/issue

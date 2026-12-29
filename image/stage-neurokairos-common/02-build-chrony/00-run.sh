@@ -36,9 +36,12 @@ export DEBIAN_FRONTEND=noninteractive
 # pps-tools provides <sys/timepps.h>, needed to compile chrony's PPS refclock
 # support that the server variant relies on; only the header is needed at build
 # time, so it is safe to purge afterwards.
-BUILD_DEPS="build-essential pkg-config wget ca-certificates nettle-dev libcap-dev pps-tools"
+# wget and ca-certificates are needed too, but the base image already has them and
+# they must stay: purging ca-certificates also removes everything that depends on
+# it, and leaves the Pi unable to verify any HTTPS connection.
+BUILD_DEPS="build-essential pkg-config nettle-dev libcap-dev pps-tools"
 apt-get update
-apt-get install -y --no-install-recommends \$BUILD_DEPS
+apt-get install -y --no-install-recommends \$BUILD_DEPS wget ca-certificates
 
 cd /tmp
 wget -q "${CHRONY_URL}" -O "${CHRONY_TARBALL}"

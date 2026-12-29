@@ -1,0 +1,24 @@
+[Unit]
+Description=NeuroKairos login setup (userconf.txt, default-password check)
+Documentation=https://github.com/SjulsonLab/neurokairos
+# The account can only be renamed while nobody is using it, so finish before
+# logins are allowed on the console or over SSH.
+RequiresMountsFor=/boot/firmware
+Before=systemd-user-sessions.service ssh.service
+# Nothing to do once a password is set, unless a new userconf.txt turns up.
+ConditionPathExists=|/var/lib/neurokairos/default-password
+ConditionPathExists=|/boot/firmware/userconf.txt
+ConditionPathExists=|/boot/firmware/userconf
+
+[Service]
+Type=oneshot
+User=root
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/local/sbin/nk_login_setup.py
+# Never hold up logins for long if something hangs.
+TimeoutStartSec=90
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

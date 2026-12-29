@@ -1,2 +1,2 @@
-# CI/local-build stages nk_console_issue.sh, nk_sanitize.sh, and the
-# nk-console-issue .service/.timer here from raspberry_pi/ (source of truth).
+# CI/local-build stages the nk_*.sh and nk_login_setup.py scripts, and the
+# nk-console-issue and nk-login-setup units here from raspberry_pi/ (source of truth).

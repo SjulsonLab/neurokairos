@@ -8,11 +8,13 @@
 #
 # Guarded by a marker file the image ships with (and nk_sanitize.sh restores);
 # once the password is set the helper removes the marker and this is a no-op.
+# The login account is whoever has UID 1000: Imager or userconf.txt may have
+# renamed it from the default `neurokairos`.
 
-if [ -t 0 ] && [ -f /var/lib/neurokairos/default-password ] && [ "$(id -un)" = "neurokairos" ]; then
+if [ -t 0 ] && [ -f /var/lib/neurokairos/default-password ] && [ "$(id -u)" = "1000" ]; then
     echo
     echo "=== NeuroKairos first-time setup ==="
-    echo "For security, set a new password for user 'neurokairos' (required)."
+    echo "For security, set a new password for user '$(id -un)' (required)."
     echo
 
     # Use the scoped NOPASSWD helper if the sudoers rule is in place (checked
